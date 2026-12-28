@@ -348,6 +348,20 @@ All metrics are prefixed `weir_`, alongside the standard Go runtime and process 
 - **The primary has no breaker.** There's nothing to fall back to, so an open breaker would turn a slow primary into
   an outage.
 
+## Why not Envoy, Traefik or Argo Rollouts?
+
+If you already run one of them and it does what you need, keep it.
+
+- **Envoy** splits and mirrors traffic, but doesn't compare the mirrored responses. weir diffs them field by field.
+- **Traefik** has a circuit breaker, but it answers with an error while open. weir sends the canary's share to the
+  primary.
+- **Argo Rollouts** automates whole rollouts, on Kubernetes. weir only routes traffic, but runs anywhere.
+- **[Diffy](https://github.com/opendiffy/diffy)** also diffs shadow responses, and filters out noise automatically,
+  where weir needs `ignore_fields`. weir adds canary routing and circuit breakers.
+
+weir fits when you have a few HTTP services and no service mesh, and want to try a new version on real traffic
+without building a platform first.
+
 ## Load test results
 
 From [`scripts/loadtest.sh`](scripts/loadtest.sh), run on one Apple Silicon Mac with the gateway, mock upstreams and
@@ -371,6 +385,9 @@ throughput limit, and latencies will differ on other machines; compare the runs 
 - WebSocket and other upgraded connections are proxied but never mirrored, and shutdown doesn't wait for them.
 - Upstreams are single URLs. Load balancing across several instances of a version is left to a load balancer or
   service in front of them.
+- Canary routing is random per request. There are no sticky sessions, so one client can reach both versions.
+- Failed canary requests aren't retried on the primary. Clients see those errors until the breaker opens.
+- weir serves plain HTTP. Terminate TLS in front of it.
 
 ## Development
 
